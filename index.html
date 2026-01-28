@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NPC SENSİ | SECURE EDITION</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Montserrat:wght@100;400;700;900&display=swap" rel="stylesheet">
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <style>
+        /* --- STİLLER (Aynı) --- */
+        :root { 
+            --npc-red: #ff0000; --bg: #050505; --card-bg: rgba(20, 20, 20, 0.98); 
+            --text: #ffffff; --input-bg: #111; --border: rgba(255,0,0,0.2);
+            --shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        .light-mode {
+            --bg: #f2f4f6; --card-bg: #ffffff; --text: #1a1a1a;
+            --input-bg: #e0e0e0; --border: rgba(0,0,0,0.1); --shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        body { background: var(--bg); font-family: 'Montserrat', sans-serif; color: var(--text); overflow-x: hidden; transition: 0.4s; }
+        .page { position: fixed; inset: 0; background: var(--bg); transition: 0.4s; overflow-y: auto; padding-bottom: 120px; z-index: 10; }
+        .page-hidden { transform: translateX(100%); opacity: 0; pointer-events: none; }
+        .menu-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 24px; padding: 20px; cursor: pointer; transition: 0.2s; box-shadow: var(--shadow); }
+        .menu-card:active { transform: scale(0.96); }
+        .neon-red { color: var(--npc-red); text-shadow: 0 0 15px rgba(255, 0, 0, 0.6); }
+        .ff-slider-bg { height: 8px; background: var(--input-bg); border-radius: 10px; width: 100%; border: 1px solid var(--border); margin: 12px 0; }
+        .ff-slider-fill { height: 100%; background: linear-gradient(90deg, #800, #f00); border-radius: 10px; width: 0%; transition: 1s ease-out; }
+        .nav-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(10,10,10,0.95); backdrop-filter: blur(15px); padding: 15px 30px; border-radius: 50px; border: 1px solid rgba(255,255,255,0.1); display: flex; gap: 30px; z-index: 1000; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+        .light-mode .nav-bar { background: rgba(255,255,255,0.95); border: 1px solid rgba(0,0,0,0.1); }
+        input, select { background: var(--input-bg); border: 1px solid var(--border); color: var(--text); padding: 15px; border-radius: 15px; outline: none; width: 100%; font-size: 12px; text-align: center; transition: 0.3s; font-weight: bold; }
+        input:focus { border-color: var(--npc-red); box-shadow: 0 0 15px rgba(255,0,0,0.2); }
+        .admin-modal { position: fixed; inset: 0; z-index: 20000; background: rgba(0,0,0,0.98); display: none; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(5px); }
+        .rank-tag { padding: 4px 10px; border-radius: 6px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; }
+        .rank-bronze { background: #cd7f32; color: #fff; }
+        .rank-silver { background: #c0c0c0; color: #000; }
+        .rank-gold { background: #ffd700; color: #000; box-shadow: 0 0 10px #ffd700; }
+        .rank-elite { background: #ff0000; color: #fff; box-shadow: 0 0 15px #ff0000; }
+        #loadingOverlay { position: fixed; inset: 0; z-index: 50000; background: #000; display: flex; align-items: center; justify-content: center; transition: 0.5s; }
+    </style>
+</head>
+<body>
+
+    <div id="loadingOverlay">
+        <div class="text-center">
+            <h1 class="text-4xl font-black neon-red italic animate-pulse">SECURE SYS</h1>
+            <p class="text-zinc-500 text-[10px] tracking-[5px] mt-4 uppercase">CONNECTING...</p>
+        </div>
+    </div>
+
+    <div id="loginOverlay" class="fixed inset-0 z-[10000] bg-black flex flex-col items-center justify-center p-8 transition-opacity duration-500">
+        <h1 class="text-6xl font-black neon-red italic mb-2 tracking-tighter" style="font-family: 'Orbitron';">NPC SENSİ</h1>
+        <p class="text-white text-[10px] tracking-[10px] mb-12 uppercase opacity-40">SECURE EDITION</p>
+        
+        <div class="w-full max-w-xs space-y-4 relative">
+            <input type="text" id="userInput" placeholder="KULLANICI ADI (Boşluksuz)">
+            <input type="password" id="passInput" placeholder="ŞİFRE (En az 6 hane)">
+            <input type="text" id="inviteInput" placeholder="DAVET KODU" class="hidden border-red-600">
+            
+            <button id="authBtn" onclick="handleAuth()" class="w-full bg-red-600 py-4 rounded-2xl font-black text-white active:scale-95 transition shadow-[0_0_20px_rgba(255,0,0,0.3)]">GİRİŞ YAP</button>
+            
+            <p id="toggleAuth" onclick="toggleAuthMode()" class="text-[10px] text-zinc-500 mt-6 cursor-pointer uppercase text-center font-bold tracking-widest hover:text-white transition">
+                Hesabın yok mu? <span class="text-red-600 underline">KAYIT OL</span>
+            </p>
+            <p id="authError" class="text-red-500 text-[10px] font-bold text-center mt-2"></p>
+        </div>
+        
+        <p id="adminBtn" onclick="openAdmin()" class="hidden fixed bottom-10 text-[9px] text-red-600 cursor-pointer font-bold uppercase tracking-[4px] hover:scale-110 transition">ADMIN CONTROL</p>
+    </div>
+
+    <div id="adminModal" class="admin-modal">
+        <div class="bg-zinc-900 p-8 rounded-[40px] border-2 border-red-600 w-full max-w-sm space-y-6 overflow-y-auto max-h-[90vh] shadow-[0_0_50px_rgba(255,0,0,0.2)]">
+            <h2 class="neon-red font-black text-center uppercase italic text-2xl tracking-tighter">Master Control</h2>
+            
+            <div class="space-y-2 border-b border-white/10 pb-6">
+                <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">Kayıt Güvenliği</p>
+                <div class="flex gap-2">
+                    <input type="text" id="newInviteCodeInp" placeholder="Yeni Davet Kodu">
+                    <button onclick="changeInviteCode()" class="bg-green-600 px-4 rounded-xl font-bold text-[10px] text-white">KAYDET</button>
+                </div>
+                <p class="text-[9px] text-zinc-600 italic text-center">Mevcut Kod: <span id="currentInviteDisplay" class="text-white">...</span></p>
+            </div>
+
+            <div class="space-y-3 border-t border-white/10 pt-6">
+                <p class="text-[10px] text-red-600 font-bold uppercase tracking-widest">Manuel Ekleme</p>
+                <input type="text" id="adName" placeholder="Cihaz İsmi">
+                <select id="adCat"><option value="ANDROID">ANDROID</option><option value="IOS">IOS</option><option value="PC">PC</option><option value="TABLET">TABLET</option></select>
+                <input type="text" id="adImg" placeholder="Resim URL">
+                <input type="text" id="adVid" placeholder="Video URL">
+                <button onclick="adminAddDevice()" class="w-full bg-red-600 py-3 rounded-xl font-bold text-[11px] text-white">CİHAZI YAYINLA</button>
+            </div>
+            
+            <button onclick="document.getElementById('adminModal').style.display='none'" class="w-full text-zinc-500 text-[10px] font-bold mt-4 uppercase tracking-widest hover:text-white">Paneli Kapat</button>
+        </div>
+    </div>
+
+    <div id="mainNav" class="nav-bar hidden">
+        <div onclick="navigate('platformPage')" class="text-2xl cursor-pointer hover:text-red-600 transition hover:-translate-y-1">🏠</div>
+        <div onclick="toggleTheme()" class="text-2xl cursor-pointer hover:text-yellow-400 transition hover:-translate-y-1">🌓</div>
+        <div onclick="navigate('favoritesPage')" class="text-2xl cursor-pointer hover:text-red-600 transition hover:-translate-y-1">❤️</div>
+        <div onclick="navigate('profilePage')" class="text-2xl cursor-pointer hover:text-blue-500 transition hover:-translate-y-1">👤</div>
+    </div>
+
+    <div id="platformPage" class="page page-hidden p-6 text-center">
+        <div class="max-w-md mx-auto pt-8">
+            <h2 class="font-black text-4xl mb-8 italic neon-red uppercase tracking-tighter">KEŞFET</h2>
+            <div class="relative mb-10 group">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-zinc-500 text-lg">🔍</div>
+                <input type="text" id="searchInput" onkeyup="searchDevices()" placeholder="Cihaz ara..." class="pl-12 text-left font-bold text-sm bg-white/5 border border-white/10 focus:border-red-600 focus:bg-white/10 transition-all shadow-lg">
+            </div>
+            <div id="platformGrid" class="grid grid-cols-2 gap-5">
+                <div class="menu-card flex flex-col items-center justify-center h-32" onclick="openCategory('ANDROID')"><span class="text-4xl mb-2">📱</span><span class="text-xs font-black tracking-widest">ANDROID</span></div>
+                <div class="menu-card flex flex-col items-center justify-center h-32" onclick="openCategory('IOS')"><span class="text-4xl mb-2">🍏</span><span class="text-xs font-black tracking-widest">IOS</span></div>
+                <div class="menu-card flex flex-col items-center justify-center h-32" onclick="openCategory('PC')"><span class="text-4xl mb-2">💻</span><span class="text-xs font-black tracking-widest">PC</span></div>
+                <div class="menu-card flex flex-col items-center justify-center h-32" onclick="openCategory('TABLET')"><span class="text-4xl mb-2">📟</span><span class="text-xs font-black tracking-widest">TABLET</span></div>
+            </div>
+            <div id="searchResultList" class="mt-6 space-y-3 hidden text-left pb-20"></div>
+        </div>
+    </div>
+
+    <div id="homePage" class="page page-hidden p-6">
+        <div class="max-w-md mx-auto">
+            <div class="flex items-center justify-between mb-8">
+                <button onclick="navigate('platformPage')" class="text-3xl hover:text-red-600 transition">🔙</button>
+                <h2 id="catTitle" class="text-3xl font-black neon-red italic uppercase tracking-tighter">LİSTE</h2>
+                <div class="w-8"></div>
+            </div>
+            <div id="deviceGrid" class="space-y-4 pb-20"></div>
+        </div>
+    </div>
+
+    <div id="detailPage" class="page page-hidden p-6">
+        <div class="max-w-md mx-auto">
+            <button onclick="navigate('homePage')" class="text-3xl mb-6 hover:text-red-600 transition">🔙</button>
+            <div id="detailContent" class="animate-fade-in"></div>
+            <div class="mt-10 bg-zinc-900/5 p-6 rounded-[35px] border border-red-600/10 shadow-xl backdrop-blur-sm">
+                <div class="flex justify-around items-center mb-6 border-b border-white/5 pb-6">
+                    <button onclick="handleVote('likes')" class="flex flex-col items-center group active:scale-90 transition">
+                        <span class="text-3xl mb-1 group-hover:scale-125 transition">🔥</span>
+                        <span id="likeCountDetail" class="font-black text-sm opacity-60">0</span>
+                    </button>
+                    <button onclick="handleVote('dislikes')" class="flex flex-col items-center group active:scale-90 transition">
+                        <span class="text-3xl mb-1 group-hover:scale-125 transition">💩</span>
+                        <span id="disCountDetail" class="font-black text-sm opacity-60">0</span>
+                    </button>
+                </div>
+                <div id="commentBox" class="space-y-3 max-h-48 overflow-y-auto mb-4 pr-2"></div>
+                <div class="flex gap-3">
+                    <input type="text" id="cInp" placeholder="Yorum yaz..." class="flex-1 bg-zinc-500/10 border-transparent focus:bg-zinc-500/20">
+                    <button onclick="addComment()" class="bg-red-600 px-6 rounded-xl font-black text-[10px] text-white shadow-lg">AT</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="profilePage" class="page page-hidden p-6 flex items-center justify-center">
+        <div class="max-w-xs w-full p-8 rounded-[50px] bg-gradient-to-b from-zinc-900 to-black border border-red-600/20 text-center relative overflow-hidden shadow-2xl">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-red-600 to-transparent"></div>
+            <div class="w-24 h-24 bg-red-600 rounded-full mx-auto mb-6 flex items-center justify-center text-5xl shadow-[0_0_40px_rgba(255,0,0,0.4)]">👤</div>
+            <h2 id="uNameDisplay" class="text-3xl font-black neon-red uppercase italic tracking-tighter mb-2">...</h2>
+            <div id="userRank" class="rank-tag rank-bronze mb-6 inline-block shadow-lg">Yükleniyor...</div>
+            <div class="grid grid-cols-2 gap-4 mb-8 opacity-60">
+                <div class="bg-white/5 p-3 rounded-2xl"><p class="text-[9px] font-bold uppercase">Kayıt</p><p id="regDate" class="text-xs font-black">...</p></div>
+                <div class="bg-white/5 p-3 rounded-2xl"><p class="text-[9px] font-bold uppercase">Puan</p><p id="userStats" class="text-xs font-black">0</p></div>
+            </div>
+            <button onclick="handleLogout()" class="w-full bg-zinc-800 py-4 rounded-2xl font-black text-xs uppercase hover:bg-zinc-700 transition">GÜVENLİ ÇIKIŞ</button>
+        </div>
+    </div>
+
+    <div id="favoritesPage" class="page page-hidden p-6 text-center">
+        <h2 class="text-3xl font-black neon-red italic mb-8 uppercase">Favoriler</h2>
+        <div id="favGrid" class="space-y-3 max-w-md mx-auto"></div>
+    </div>
+
+    <script>
+        // --- SENİN CONFIG AYARLARIN ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyA-iQ4vuDEYDyKO0GKEv7YktpaY1dF8wxk",
+            authDomain: "npc-sensi.firebaseapp.com",
+            databaseURL: "https://npc-sensi-default-rtdb.firebaseio.com",
+            projectId: "npc-sensi",
+            storageBucket: "npc-sensi.firebasestorage.app",
+            messagingSenderId: "1023809046638",
+            appId: "1:1023809046638:web:2a9db49b82673439d4be7f",
+            measurementId: "G-GL3M87QRRW"
+        };
+
+        // Firebase'i Başlat
+        try {
+            firebase.initializeApp(firebaseConfig);
+            console.log("Firebase (Compat) Başlatıldı.");
+        } catch(e) {
+            console.error(e);
+            alert("Firebase Hatası: " + e.message);
+        }
+
+        const db = firebase.database();
+        const auth = firebase.auth();
+
+        // Global Değişkenler
+        window.devices = [];
+        window.interactions = {};
+        window.currentUserData = null;
+        window.systemInviteCode = "NPC2026";
+
+        // Yükleme ekranı için zorunlu zamanlayıcı (Her ihtimale karşı)
+        setTimeout(() => {
+            const overlay = document.getElementById('loadingOverlay');
+            if(overlay && overlay.style.display !== 'none') {
+                 overlay.style.opacity = '0';
+                 setTimeout(() => overlay.style.display = 'none', 500);
+            }
+        }, 3000); // 3 saniye sonra zorla açar
+
+        // 1. Verileri Dinle
+        db.ref('public_data_v1').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if(data) {
+                window.devices = data.devices || [];
+                window.interactions = data.interactions || {};
+                window.systemInviteCode = data.inviteCode || "NPC2026";
+                refreshUI();
+            }
+            // Veri gelince ekranı aç
+            document.getElementById('loadingOverlay').style.opacity = '0';
+            setTimeout(() => document.getElementById('loadingOverlay').style.display = 'none', 500);
+        }, (error) => {
+            console.error("Veri Okuma Hatası:", error);
+            document.getElementById('loadingOverlay').style.display = 'none';
+        });
+
+        // 2. Auth Dinle
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                // Giriş Başarılı
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('mainNav').classList.remove('hidden');
+                
+                db.ref('users/' + user.uid).on('value', (snap) => {
+                    window.currentUserData = snap.val();
+                    updateProfileUI();
+                    
+                    // --- ADMIN KONTROLÜ ---
+                    // UID'ni buraya yapıştır:
+                    const REAL_ADMIN_UID = "BURAYA_ADMIN_UID_YAZ"; 
+
+                    if(user.uid === REAL_ADMIN_UID) {
+                        document.getElementById('adminBtn').classList.remove('hidden');
+                        document.getElementById('adminBtn').style.display = 'block';
+                    } else {
+                        document.getElementById('adminBtn').style.display = 'none';
+                    }
+                });
+                navigate('platformPage');
+            } else {
+                // Çıkış
+                document.getElementById('loginOverlay').classList.remove('hidden');
+                document.getElementById('mainNav').classList.add('hidden');
+                document.getElementById('adminBtn').classList.add('hidden');
+            }
+        });
+
+        // Fonksiyonlar
+        window.handleAuth = () => {
+            const u = document.getElementById('userInput').value.trim().toLowerCase().replace(/\s/g, '');
+            const p = document.getElementById('passInput').value.trim();
+            const inv = document.getElementById('inviteInput').value.trim();
+            const errBox = document.getElementById('authError');
+
+            if(!u || !p) { errBox.innerText = "Alanları doldurun."; return; }
+            if(p.length < 6) { errBox.innerText = "Şifre en az 6 karakter olmalı."; return; }
+            const email = u + "@npc.gen.tr";
+
+            if(window.isRegisterMode) {
+                if(inv !== window.systemInviteCode) { errBox.innerText = "Davet kodu hatalı!"; return; }
+                auth.createUserWithEmailAndPassword(email, p)
+                    .then((userCredential) => {
+                        return db.ref('users/' + userCredential.user.uid).set({
+                            username: u,
+                            rank: "BRONZE NPC",
+                            points: 0,
+                            date: new Date().toLocaleDateString('tr-TR')
+                        });
+                    })
+                    .then(() => alert("Kayıt Başarılı!"))
+                    .catch((e) => errBox.innerText = e.message);
+            } else {
+                auth.signInWithEmailAndPassword(email, p)
+                    .catch((e) => errBox.innerText = "Giriş Hatası (Şifre veya Kullanıcı adı yanlış)");
+            }
+        };
+
+        window.handleLogout = () => { auth.signOut().then(() => location.reload()); };
+
+        window.handleVote = (type) => {
+            if(!window.currentUserData) return;
+            const deviceId = window.activeId;
+            const uid = auth.currentUser.uid;
+            
+            const currentVal = (window.interactions[deviceId] && window.interactions[deviceId][type]) || 0;
+            db.ref(`public_data_v1/interactions/${deviceId}/${type}`).set(currentVal + 1);
+
+            const newPoints = (window.currentUserData.points || 0) + 2;
+            db.ref(`users/${uid}/points`).set(newPoints);
+            
+            let newRank = window.currentUserData.rank;
+            if(newPoints > 100) newRank = "SILVER NPC";
+            if(newPoints > 500) newRank = "GOLD NPC";
+            if(newPoints > 1000) newRank = "ELITE NPC";
+            db.ref(`users/${uid}/rank`).set(newRank);
+        };
+
+        window.addComment = () => {
+            const m = document.getElementById('cInp').value; 
+            if(!m || !window.currentUserData) return;
+            const deviceId = window.activeId;
+            
+            const currentComments = (window.interactions[deviceId] && window.interactions[deviceId].comments) || [];
+            const newComment = { user: window.currentUserData.username, msg: m };
+            const updatedComments = [newComment, ...currentComments]; 
+            
+            db.ref(`public_data_v1/interactions/${deviceId}/comments`).set(updatedComments);
+            db.ref(`users/${auth.currentUser.uid}/points`).set((window.currentUserData.points || 0) + 5);
+            document.getElementById('cInp').value = "";
+        };
+
+        window.adminAddDevice = () => {
+            const n = document.getElementById('adName').value;
+            if(n) {
+                const newDevice = { 
+                    id: Date.now().toString(), 
+                    cat: document.getElementById('adCat').value, 
+                    name: n, 
+                    img: document.getElementById('adImg').value, 
+                    vid: document.getElementById('adVid').value, 
+                    gen: 195, red: 200, x2: 190, x4: 185, fire: 42 
+                };
+                const currentDevices = window.devices || [];
+                currentDevices.push(newDevice);
+                db.ref('public_data_v1/devices').set(currentDevices)
+                    .then(() => alert("Cihaz Eklendi!"))
+                    .catch(e => alert("Yetkin Yok!"));
+            }
+        };
+
+        window.changeInviteCode = () => {
+            const code = document.getElementById('newInviteCodeInp').value;
+            if(code) db.ref('public_data_v1/inviteCode').set(code).then(() => alert("Kod Değişti!"));
+        }
+
+        // --- UI HELPER FONKSIYONLARI (Aynı) ---
+        let isRegisterMode = false;
+        window.isRegisterMode = false;
+        let activeId = "";
+        let currentCat = "";
+        let myFavs = JSON.parse(localStorage.getItem('v305_favs')) || {};
+
+        if(localStorage.getItem('v305_theme') === 'light') document.body.classList.add('light-mode');
+        window.toggleTheme = () => {
+            document.body.classList.toggle('light-mode');
+            localStorage.setItem('v305_theme', document.body.classList.contains('light-mode') ? 'light' : 'dark');
+        }
+
+        window.toggleAuthMode = () => {
+            isRegisterMode = !isRegisterMode;
+            window.isRegisterMode = isRegisterMode;
+            document.getElementById('authBtn').innerText = isRegisterMode ? "HESAP OLUŞTUR" : "GİRİŞ YAP";
+            document.getElementById('inviteInput').classList.toggle('hidden', !isRegisterMode);
+            document.getElementById('toggleAuth').innerHTML = isRegisterMode ? 'Hesabın var mı? <span class="text-red-600 underline">GİRİŞ YAP</span>' : 'Hesabın yok mu? <span class="text-red-600 underline">KAYIT OL</span>';
+            document.getElementById('authError').innerText = "";
+        }
+
+        window.navigate = (id) => { 
+            document.querySelectorAll('.page').forEach(p => p.classList.add('page-hidden')); 
+            document.getElementById(id).classList.remove('page-hidden'); 
+            if(id === 'favoritesPage') renderFavs();
+        }
+
+        window.openCategory = (cat) => {
+            currentCat = cat;
+            document.getElementById('catTitle').innerText = cat;
+            const list = window.devices.filter(d => d.cat === cat);
+            document.getElementById('deviceGrid').innerHTML = list.map(d => {
+                const data = window.interactions[d.id] || {likes:0, dislikes:0};
+                return `
+                <div class="menu-card flex justify-between items-center" onclick="openDetail('${d.id}')">
+                    <div class="flex flex-col">
+                        <span class="font-black text-sm uppercase italic tracking-tight">${d.name}</span>
+                        <div class="flex gap-3 text-[10px] font-bold mt-1 opacity-70">
+                            <span class="text-green-500">🔥 ${data.likes || 0}</span>
+                            <span class="text-red-500">💩 ${data.dislikes || 0}</span>
+                        </div>
+                    </div>
+                    <button onclick="toggleFav('${d.id}', event)" class="text-xl hover:scale-125 transition">${(myFavs[window.currentUserData?.username] || []).includes(d.id) ? '❤️' : '🤍'}</button>
+                </div>`;
+            }).join('') || '<div class="text-center opacity-30 py-20 font-black">CİHAZ YOK</div>';
+            navigate('homePage');
+        }
+
+        window.openDetail = (id) => {
+            window.activeId = id;
+            const d = window.devices.find(x => x.id === id);
+            const data = window.interactions[id] || {likes:0, dislikes:0};
+            
+            let media = "";
+            if(d.img) media += `<img src="${d.img}" class="w-full h-56 object-cover rounded-[35px] mb-6 border-2 border-red-600/30 shadow-2xl transition hover:scale-[1.02]">`;
+            if(d.vid) media += `<a href="${d.vid}" target="_blank" class="block w-full bg-red-600 text-center py-4 rounded-2xl mb-6 font-black text-xs uppercase text-white shadow-[0_5px_20px_rgba(255,0,0,0.4)] hover:bg-red-500 transition">🎬 OYNANIŞ VİDEOSU</a>`;
+            
+            document.getElementById('detailContent').innerHTML = `
+                ${media}
+                <h2 class="text-3xl font-black neon-red italic text-center mb-8 uppercase tracking-tighter">${d.name}</h2>
+                <div class="bg-zinc-900/5 p-8 rounded-[40px] border border-red-600/10 space-y-7 shadow-lg backdrop-blur-md">
+                    ${renderSlider("GENEL HASSASİYET", d.gen || 195)}
+                    ${renderSlider("RED DOT", d.red || 200)}
+                    ${renderSlider("2X DÜRBÜN", d.x2 || 190)}
+                    ${renderSlider("4X DÜRBÜN", d.x4 || 185)}
+                    <div class="text-center bg-red-600/10 p-5 rounded-2xl border border-red-600/20 font-black text-sm uppercase tracking-widest text-red-600">
+                        ATEŞ TUŞU BOYUTU: %${d.fire || 42}
+                    </div>
+                </div>
+            `;
+            document.getElementById('likeCountDetail').innerText = data.likes || 0;
+            document.getElementById('disCountDetail').innerText = data.dislikes || 0;
+            renderComments(); navigate('detailPage');
+        }
+
+        function renderSlider(label, val) {
+            const pct = (val / 200) * 100;
+            return `<div><div class="flex justify-between text-[10px] font-black opacity-60 uppercase mb-2 tracking-widest"><span>${label}</span><span>${val}</span></div><div class="ff-slider-bg"><div class="ff-slider-fill" style="width:${pct}%"></div></div></div>`;
+        }
+
+        window.renderComments = () => {
+            const data = window.interactions[window.activeId] || { comments: [] };
+            const comments = data.comments || [];
+            document.getElementById('commentBox').innerHTML = comments.map(c => `<div class="p-3 bg-zinc-500/10 rounded-xl mb-2 border-l-2 border-red-600"><b class="text-[10px] text-red-600 uppercase tracking-widest block mb-1">${c.user}</b><span class="text-xs opacity-80">${c.msg}</span></div>`).join('') || '<p class="text-center opacity-30 text-[10px] py-4 italic">İlk yorumu sen yaz!</p>';
+        }
+
+        window.toggleFav = (id, e) => {
+            e.stopPropagation();
+            const uName = window.currentUserData?.username;
+            if(!uName) return;
+            if(!myFavs[uName]) myFavs[uName] = [];
+            if(myFavs[uName].includes(id)) myFavs[uName] = myFavs[uName].filter(x => x !== id);
+            else myFavs[uName].push(id);
+            localStorage.setItem('v305_favs', JSON.stringify(myFavs));
+            if(currentCat) openCategory(currentCat);
+        }
+
+        window.renderFavs = () => {
+            const uName = window.currentUserData?.username;
+            const list = window.devices.filter(d => (myFavs[uName] || []).includes(d.id));
+            document.getElementById('favGrid').innerHTML = list.map(d => `<div class="menu-card" onclick="openDetail('${d.id}')">${d.name}</div>`).join('') || '<p class="text-center opacity-30 py-10">Favori listeniz boş.</p>';
+        }
+
+        window.searchDevices = () => {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const grid = document.getElementById('platformGrid');
+            const list = document.getElementById('searchResultList');
+            if(q.length > 0) {
+                grid.classList.add('hidden'); list.classList.remove('hidden');
+                const filtered = window.devices.filter(d => d.name.toLowerCase().includes(q));
+                list.innerHTML = filtered.map(d => `<div class="menu-card flex justify-between items-center" onclick="openDetail('${d.id}')"><div><span class="font-bold text-xs uppercase block">${d.name}</span><span class="text-[9px] font-black opacity-40 uppercase">${d.cat}</span></div><span class="text-red-600 text-[10px] font-black">➡️</span></div>`).join('') || '<div class="text-center opacity-40 py-10 font-bold text-xs">SONUÇ YOK</div>';
+            } else { grid.classList.remove('hidden'); list.classList.add('hidden'); }
+        }
+
+        window.updateProfileUI = () => {
+            const u = window.currentUserData;
+            if(!u) return;
+            document.getElementById('uNameDisplay').innerText = u.username;
+            document.getElementById('userRank').innerText = u.rank;
+            document.getElementById('userRank').className = `rank-tag ${u.rank.includes('GOLD') ? 'rank-gold' : u.rank.includes('SILVER') ? 'rank-silver' : u.rank.includes('ELITE') ? 'rank-elite' : 'rank-bronze'} inline-block mb-6 shadow-lg`;
+            document.getElementById('regDate').innerText = u.date;
+            document.getElementById('userStats').innerText = u.points || 0;
+        }
+
+        window.openAdmin = () => { 
+            document.getElementById('adminModal').style.display='flex';
+            document.getElementById('currentInviteDisplay').innerText = window.systemInviteCode;
+        }
+
+        window.refreshUI = () => {
+             if(window.activeId) {
+                 const data = window.interactions[window.activeId] || {};
+                 document.getElementById('likeCountDetail').innerText = data.likes || 0;
+                 document.getElementById('disCountDetail').innerText = data.dislikes || 0;
+                 renderComments();
+            }
+        }
+    </script>
+</body>
+</html>
